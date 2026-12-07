@@ -39,6 +39,7 @@
       "raycast"
       "claude-code"
       "claude"
+      "anki"
     ];
     taps = [];
     brews = [
