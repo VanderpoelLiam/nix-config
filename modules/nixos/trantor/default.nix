@@ -42,7 +42,7 @@
   services.torrent.enable = true;
 
   # So the internal names work on this LAN without Tailscale.
-  services.lanDns = {
+  services.dnsmasq = {
     enable = true;
     interface = "enp5s0";
     address = "192.168.1.82";

@@ -1,6 +1,6 @@
 { config, lib, userConfig, ... }:
 let
-  cfg = config.services.lanDns;
+  cfg = config.services.dnsmasq;
   internalDomain = "internal.${userConfig.global.baseDomain}";
 
   # Every internal vhost Caddy serves here, so the records follow the services
@@ -15,8 +15,9 @@ let
   ) + ".in-addr.arpa";
 in
 {
-  options.services.lanDns = {
-    enable = lib.mkEnableOption "dnsmasq answering this host's internal names on the LAN";
+  # Extends the nixpkgs dnsmasq module: enabling it serves this host's
+  # internal names on the LAN.
+  options.services.dnsmasq = {
     interface = lib.mkOption {
       type = lib.types.str;
       description = "LAN interface to listen on.";
@@ -33,7 +34,6 @@ in
 
   config = lib.mkIf cfg.enable {
     services.dnsmasq = {
-      enable = true;
       # The host itself keeps Tailscale's resolver.
       resolveLocalQueries = false;
       settings = {
