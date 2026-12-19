@@ -4,33 +4,28 @@ let
   cfg = config.services.${service};
   port = toString cfg.webuiPort;
 
-  # libtorrent enumerates its listen interfaces once, at startup. When gluetun
-  # reconnects -- a healthcheck failure is enough -- tun0 goes away and comes
-  # back, and qBittorrent never re-binds to it. Every peer socket is then
-  # sourced from eth0, where gluetun's OUTPUT policy silently drops it, so
-  # torrents sit at zero peers until the container is restarted. Naming the
-  # interface makes libtorrent re-bind on its own, and keeps it off eth0.
-  pinToTunnel = pkgs.writeShellScript "qbittorrent-pin-tunnel" ''
+  forcedSettings = {
+    # libtorrent never re-binds after gluetun reconnects unless the interface is named.
+    "Session\\Interface" = "tun0";
+    "Session\\InterfaceName" = "tun0";
+    # Stop, not remove: the *arrs remove stopped torrents once imported.
+    "Session\\GlobalMaxRatio" = "2";
+    "Session\\GlobalMaxSeedingMinutes" = toString (14 * 24 * 60);
+    "Session\\ShareLimitAction" = "Stop";
+  };
+
+  enforceSettings = pkgs.writeShellScript "qbittorrent-enforce-settings" ''
     conf=${cfg.configDir}/config/qBittorrent.conf
     [ -f "$conf" ] || exit 0
     tmp=$(${pkgs.coreutils}/bin/mktemp)
-    ${pkgs.gawk}/bin/awk '
-      /^Session\\Interface=/ { next }
-      /^Session\\InterfaceName=/ { next }
+    ${pkgs.gawk}/bin/awk -F= '
+      NR == FNR { line[++n] = $0; key[$1] = 1; next }
+      /^\[/ { section = $0 }
+      section == "[BitTorrent]" && ($1 in key) { next }
       { print }
-      /^\[BitTorrent\]$/ && !seen {
-        print "Session\\Interface=tun0"
-        print "Session\\InterfaceName=tun0"
-        seen = 1
-      }
-      END {
-        if (!seen) {
-          print "[BitTorrent]"
-          print "Session\\Interface=tun0"
-          print "Session\\InterfaceName=tun0"
-        }
-      }
-    ' "$conf" > "$tmp"
+      $0 == "[BitTorrent]" && !seen { for (i = 1; i <= n; i++) print line[i]; seen = 1 }
+      END { if (!seen) { print "[BitTorrent]"; for (i = 1; i <= n; i++) print line[i] } }
+    ' ${pkgs.writeText "qbittorrent-forced.conf" (lib.generators.toKeyValue { } forcedSettings)} "$conf" > "$tmp"
     ${pkgs.coreutils}/bin/chown --reference="$conf" "$tmp"
     ${pkgs.coreutils}/bin/chmod --reference="$conf" "$tmp"
     ${pkgs.coreutils}/bin/mv "$tmp" "$conf"
@@ -148,7 +143,7 @@ in
       serviceConfig = {
         Restart = lib.mkForce "always";
         # Runs while the container is down, so qBittorrent cannot overwrite it on exit.
-        ExecStartPre = lib.mkAfter [ "${pinToTunnel}" ];
+        ExecStartPre = lib.mkAfter [ "${enforceSettings}" ];
       };
     };
 
