@@ -41,6 +41,14 @@
   services.jellyfin.enable = true;
   services.torrent.enable = true;
 
+  # So the internal names work on this LAN without Tailscale.
+  services.lanDns = {
+    enable = true;
+    interface = "enp5s0";
+    address = "192.168.1.82";
+    router = "192.168.1.1";
+  };
+
   networking.nftables.enable = true;
   networking.firewall = {
     enable = true;
@@ -48,7 +56,8 @@
     allowedUDPPorts = [ config.services.tailscale.port ];
 
     extraInputRules = ''
-      ip saddr 192.168.1.0/24 tcp dport { 22, 80, 443, 8096 } accept
+      ip saddr 192.168.1.0/24 tcp dport { 22, 53, 80, 443, 8096 } accept
+      ip saddr 192.168.1.0/24 udp dport 53 accept
     '';
   };
 
