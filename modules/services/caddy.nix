@@ -26,5 +26,17 @@ in
         environmentFile = config.sops.templates."cloudflare-dns.env".path;
       };
     };
+
+    # Unknown names get the fish 404 instead of a blank page.
+    services.caddy.virtualHosts.":443" = {
+      useACMEHost = userConfig.global.baseDomain;
+      extraConfig = ''
+        root * ${./not-found}
+        rewrite * /404.html
+        file_server {
+          status 404
+        }
+      '';
+    };
   };
 }
