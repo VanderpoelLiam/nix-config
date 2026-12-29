@@ -171,3 +171,12 @@ Re-encrypt secrets and deploy:
 nix-shell -p sops --run "sops updatekeys secrets/<server>.yaml"
 just deploy <server>
 ```
+
+## Restore Seafile from backup
+
+Weekly backups are in `/var/lib/backup` on Trantor. They do not include the `seafile` database user, so recreate it after importing.
+
+After reinstalling Hyperion, pause backups until Seafile is restored, or empty ones will replace the good ones:
+```sh
+sudo systemctl stop seafile-backup.timer
+```
