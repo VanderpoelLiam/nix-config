@@ -1,4 +1,4 @@
-{ config, lib, userConfig, ... }:
+{ config, lib, pkgs, userConfig, ... }:
 let
   service = "seafile";
   cfg = config.services.${service};
@@ -113,6 +113,39 @@ in
         }
       ];
     };
+
+    systemd.services.seafile-backup = {
+      description = "Weekly Seafile backup to Trantor";
+      startAt = "Sun 04:00";
+      path = [
+        config.virtualisation.podman.package
+        config.services.tailscale.package
+        pkgs.openssh
+        pkgs.gnutar
+      ];
+      environment.HOME = "/root";
+      serviceConfig = {
+        Type = "oneshot";
+        RuntimeDirectory = "seafile-backup";
+        RuntimeDirectoryMode = "0700";
+      };
+      script = ''
+        set -o pipefail
+        name=seafile-$(date +%F).tar
+
+        podman exec seafile-db sh -c \
+          'exec mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --databases ccnet_db seafile_db seahub_db' \
+          > "$RUNTIME_DIRECTORY/seafile.sql"
+
+        # Exit code 1 only means Seafile wrote to a file mid-copy, so keep the backup.
+        { tar -c -C "$RUNTIME_DIRECTORY" seafile.sql -C ${cfg.configDir} data || [ $? -eq 1 ]; } \
+          | tailscale ssh backup@trantor "cat > $name.partial"
+
+        tailscale ssh backup@trantor \
+          "mv $name.partial $name && ls seafile-*.tar | head -n -4 | xargs -r rm --"
+      '';
+    };
+    systemd.timers.seafile-backup.timerConfig.Persistent = true;
 
     services.caddy.virtualHosts."${cfg.url}" = {
       useACMEHost = userConfig.global.baseDomain;

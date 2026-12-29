@@ -49,6 +49,16 @@
     router = "192.168.1.1";
   };
 
+  # Hyperion's Seafile backups land here over Tailscale SSH.
+  users.groups.backup = { };
+  users.users.backup = {
+    isSystemUser = true;
+    group = "backup";
+    home = "/var/lib/backup";
+    createHome = true;
+    useDefaultShell = true;
+  };
+
   networking.nftables.enable = true;
   networking.firewall = {
     enable = true;
